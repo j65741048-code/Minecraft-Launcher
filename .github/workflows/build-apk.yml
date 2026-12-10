@@ -5,6 +5,10 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: read
+  actions: read
+
 env:
   LAUNCHER_NAME: "MyLauncher"                 # [EDIT] used for the APK file name (no spaces)
   LAUNCHER_PKG: "com.yourname.launchername"   # [EDIT] must match build.gradle.kts
@@ -15,16 +19,37 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Start log
+        run: |
+          {
+            echo "=== Build started $(date -u) ==="
+            echo "Repo: $GITHUB_REPOSITORY  Commit: $GITHUB_SHA"
+            echo "Files in repo root:"; ls -la
+          } > build-error.log
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
-
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
+
+      # GitHub's ubuntu-latest image already contains the Android SDK,
+      # so the separate setup-android action (which was crashing) is not needed.
+      - name: Prepare Android SDK
+        run: |
+          set -o pipefail
+          {
+            echo "ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+            SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+            echo "SDK path: $SDK"
+            ls "$SDK" || true
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "platform-tools" 2>&1 | tail -n 20
+          } 2>&1 | tee -a build-error.log
+          echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > local.properties
 
       - name: Prepare project files (only creates what is missing)
         run: |
@@ -81,7 +106,7 @@ jobs:
       - name: Build release APK
         run: |
           set -o pipefail
-          gradle assembleRelease --stacktrace --no-daemon 2>&1 | tee build-error.log
+          gradle assembleRelease --stacktrace --no-daemon 2>&1 | tee -a build-error.log
 
       - name: Rename APK
         run: |
@@ -94,6 +119,20 @@ jobs:
         with:
           name: ${{ env.LAUNCHER_NAME }}-v1.0
           path: dist/${{ env.LAUNCHER_NAME }}-v1.0.apk
+
+      # Runs only when something above failed. Appends GitHub's own log of the
+      # failed job (so errors from ANY step are included), then uploads it.
+      - name: Collect full error log (on failure)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo
+            echo "=== GitHub job log (best effort) ==="
+            JOB_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '.jobs[0].id' || true)
+            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$JOB_ID/logs" || echo "(could not download job log)"
+          } >> build-error.log 2>&1 || true
 
       - name: Upload error log (on failure)
         if: failure()
