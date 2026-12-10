@@ -10,8 +10,8 @@ permissions:
   actions: read
 
 env:
-  LAUNCHER_NAME: "MyLauncher"                 # [EDIT] used for the APK file name (no spaces)
-  LAUNCHER_PKG: "com.yourname.launchername"   # [EDIT] must match build.gradle.kts
+  LAUNCHER_NAME: "BlockForge"             # app name shown on the phone + APK file name (no spaces)
+  LAUNCHER_PKG: "com.blockforge.launcher" # must match build.gradle.kts
 
 jobs:
   build:
@@ -36,20 +36,21 @@ jobs:
         with:
           gradle-version: "8.7"
 
-      # GitHub's ubuntu-latest image already contains the Android SDK,
-      # so the separate setup-android action (which was crashing) is not needed.
       - name: Prepare Android SDK
         run: |
           set -o pipefail
           {
-            echo "ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
             SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
             echo "SDK path: $SDK"
-            ls "$SDK" || true
             yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
             "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "platform-tools" 2>&1 | tail -n 20
           } 2>&1 | tee -a build-error.log
           echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > local.properties
+
+      # Fixed signing key (same on every build) so updates install cleanly.
+      - name: Create signing key
+        run: |
+          echo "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" | base64 -d > blockforge.jks
 
       - name: Prepare project files (only creates what is missing)
         run: |
@@ -65,19 +66,50 @@ jobs:
           EOF
           [ -f gradle.properties ] || printf 'android.useAndroidX=true\norg.gradle.jvmargs=-Xmx3g\nkotlin.code.style=official\n' > gradle.properties
 
+          RES=src/main/res
           PKG_DIR="src/main/java/$(echo "$LAUNCHER_PKG" | tr . /)"
+          mkdir -p "$PKG_DIR" $RES/values $RES/drawable $RES/mipmap-anydpi-v26
+
+          # ---- Built-in app icon (adaptive vector, lives inside the app) ----
+          [ -f $RES/values/ic_launcher_background.xml ] || cat > $RES/values/ic_launcher_background.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#16213E</color>
+          </resources>
+          EOF
+          [ -f $RES/drawable/ic_launcher_foreground.xml ] || cat > $RES/drawable/ic_launcher_foreground.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#7BD34A" android:pathData="M54,24 L84,40 L54,56 L24,40 Z"/>
+              <path android:fillColor="#9A6330" android:pathData="M24,40 L54,56 L54,88 L24,72 Z"/>
+              <path android:fillColor="#6E4522" android:pathData="M84,40 L54,56 L54,88 L84,72 Z"/>
+              <path android:fillColor="#B7F08A" android:pathData="M54,30 L72,40 L54,50 L36,40 Z"/>
+              <path android:fillColor="#FFC93C" android:pathData="M48,62 L62,70 L48,78 Z"/>
+          </vector>
+          EOF
+          for N in ic_launcher ic_launcher_round; do
+            [ -f $RES/mipmap-anydpi-v26/$N.xml ] || cat > $RES/mipmap-anydpi-v26/$N.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+              <monochrome android:drawable="@drawable/ic_launcher_foreground"/>
+          </adaptive-icon>
+          EOF
+          done
+
           if [ ! -f src/main/AndroidManifest.xml ]; then
-            mkdir -p "$PKG_DIR" src/main/res/values
-            ICON=""
-            if ls src/main/res/mipmap-*/ic_launcher.png >/dev/null 2>&1; then ICON='android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"'; fi
             cat > src/main/AndroidManifest.xml <<EOF
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-              <application android:label="${LAUNCHER_NAME}" ${ICON}
+              <application android:label="${LAUNCHER_NAME}"
+                  android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
                   android:theme="@android:style/Theme.Material.NoActionBar"
-                  android:usesCleartextTraffic="false" android:largeHeap="true">
+                  android:allowBackup="true" android:largeHeap="true">
                   <activity android:name=".MainActivity" android:exported="true">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
@@ -113,6 +145,7 @@ jobs:
           APK=$(find build/outputs/apk/release -name "*.apk" | head -n 1)
           mkdir -p dist
           cp "$APK" "dist/${LAUNCHER_NAME}-v1.0.apk"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "dist/${LAUNCHER_NAME}-v1.0.apk" | head -n 8
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -120,8 +153,6 @@ jobs:
           name: ${{ env.LAUNCHER_NAME }}-v1.0
           path: dist/${{ env.LAUNCHER_NAME }}-v1.0.apk
 
-      # Runs only when something above failed. Appends GitHub's own log of the
-      # failed job (so errors from ANY step are included), then uploads it.
       - name: Collect full error log (on failure)
         if: failure()
         env:
