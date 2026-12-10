@@ -1,30 +1,49 @@
 // Single-module Android project. Place this file at the ROOT of your GitHub repo.
-// CHANGE the two values marked [EDIT] (and keep them identical to the env values in build-apk.yml).
 
 plugins {
     id("com.android.application") version "8.5.2"
     id("org.jetbrains.kotlin.android") version "1.9.24"
 }
 
+// Same signing key on every build (created by build-apk.yml), so new APKs
+// install over old ones instead of getting stuck on "Installing...".
+val releaseKeystore = file("blockforge.jks")
+
 android {
-    namespace = "com.yourname.launchername"            // [EDIT] package name
+    namespace = "com.blockforge.launcher"
+
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.yourname.launchername"    // [EDIT] package name
+        applicationId = "com.blockforge.launcher"
         minSdk = 26
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
         vectorDrawables.useSupportLibrary = true
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+
+    signingConfigs {
+        create("blockforge") {
+            if (releaseKeystore.exists()) {
+                storeFile = releaseKeystore
+                storePassword = "blockforge"
+                keyAlias = "blockforge"
+                keyPassword = "blockforge"
+            }
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the debug key so the APK is installable without a keystore
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (releaseKeystore.exists())
+                signingConfigs.getByName("blockforge")
+            else
+                signingConfigs.getByName("debug")
         }
     }
 
