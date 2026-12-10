@@ -1,1 +1,104 @@
+# Save as: .github/workflows/build-apk.yml
+name: Build APK
 
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  LAUNCHER_NAME: "MyLauncher"                 # [EDIT] used for the APK file name (no spaces)
+  LAUNCHER_PKG: "com.yourname.launchername"   # [EDIT] must match build.gradle.kts
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Prepare project files (only creates what is missing)
+        run: |
+          [ -f settings.gradle.kts ] || cat > settings.gradle.kts <<EOF
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "${LAUNCHER_NAME}"
+          EOF
+          [ -f gradle.properties ] || printf 'android.useAndroidX=true\norg.gradle.jvmargs=-Xmx3g\nkotlin.code.style=official\n' > gradle.properties
+
+          PKG_DIR="src/main/java/$(echo "$LAUNCHER_PKG" | tr . /)"
+          if [ ! -f src/main/AndroidManifest.xml ]; then
+            mkdir -p "$PKG_DIR" src/main/res/values
+            ICON=""
+            if ls src/main/res/mipmap-*/ic_launcher.png >/dev/null 2>&1; then ICON='android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"'; fi
+            cat > src/main/AndroidManifest.xml <<EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+              <application android:label="${LAUNCHER_NAME}" ${ICON}
+                  android:theme="@android:style/Theme.Material.NoActionBar"
+                  android:usesCleartextTraffic="false" android:largeHeap="true">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+            cat > "$PKG_DIR/MainActivity.kt" <<EOF
+          package ${LAUNCHER_PKG}
+
+          import android.app.Activity
+          import android.os.Bundle
+          import android.widget.TextView
+
+          class MainActivity : Activity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContentView(TextView(this).apply { text = "${LAUNCHER_NAME}" })
+              }
+          }
+          EOF
+          fi
+
+      - name: Build release APK
+        run: |
+          set -o pipefail
+          gradle assembleRelease --stacktrace --no-daemon 2>&1 | tee build-error.log
+
+      - name: Rename APK
+        run: |
+          APK=$(find build/outputs/apk/release -name "*.apk" | head -n 1)
+          mkdir -p dist
+          cp "$APK" "dist/${LAUNCHER_NAME}-v1.0.apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.LAUNCHER_NAME }}-v1.0
+          path: dist/${{ env.LAUNCHER_NAME }}-v1.0.apk
+
+      - name: Upload error log (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-error-log
+          path: build-error.log
+          if-no-files-found: warn
